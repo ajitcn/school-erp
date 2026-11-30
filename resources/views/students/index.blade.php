@@ -154,6 +154,13 @@
                                 @endif
                                 <a class="dropdown-item" href="{{ route('students.show', $student) }}"><i class="fa-regular fa-eye" aria-hidden="true"></i><span>View student</span></a>
                                 <a class="dropdown-item" href="{{ route('students.edit', $student) }}"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i><span>Edit student</span></a>
+                                @if (auth()->user()->hasPermission('students.delete'))
+                                    <form method="post" action="{{ route('students.destroy', $student) }}" onsubmit="return confirm('Remove this student? This cannot be undone. Students with linked activity cannot be removed.');">
+                                        @csrf
+                                        @method('delete')
+                                        <button class="dropdown-item text-danger" type="submit"><i class="fa-regular fa-trash-can" aria-hidden="true"></i><span>Remove student</span></button>
+                                    </form>
+                                @endif
                             </x-admin.dropdown>
                         </td>
                     </tr>

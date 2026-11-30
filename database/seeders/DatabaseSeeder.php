@@ -32,6 +32,7 @@ class DatabaseSeeder extends Seeder
             'students.view' => 'View students',
             'students.create' => 'Create students',
             'students.edit' => 'Edit students',
+            'students.delete' => 'Remove students',
             'students.status' => 'Change student status',
             'students.enroll' => 'Manage student enrollments',
             'students.import' => 'Import students',

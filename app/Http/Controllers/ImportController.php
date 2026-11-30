@@ -14,6 +14,7 @@ use App\Models\Semester;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Services\StudentRegisterNumberService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -736,7 +737,8 @@ class ImportController extends Controller
         return redirect()->route('imports.students')->with('success', "Import completed: {$history->success_rows} successful, {$history->failed_rows} failed.");
     }
 
-    public function rollback(Request $request, ImportHistory $history)
+    /** Remove imported students and unlinked guardians while retaining dependent records. */
+    public function rollback(Request $request, ImportHistory $history): RedirectResponse
     {
         abort_unless($history->entity === 'students' && $request->user()->canAccessBranch($history->branch_id), 403);
         abort_if($history->rolled_back_at, 409, 'This import has already been rolled back.');
@@ -746,8 +748,8 @@ class ImportController extends Controller
             ->whereIn('student_id', $studentIds)
             ->distinct()
             ->pluck('guardian_id');
-        // Only the import's own enrollment, admission, and history rows are safe to cascade away.
-        $generatedTables = ['student_enrollments', 'admissions', 'student_histories'];
+        // Guardian links are removed with the student; shared guardians are retained below.
+        $generatedTables = ['student_enrollments', 'admissions', 'student_histories', 'guardian_student'];
         foreach (DB::getSchemaBuilder()->getTables() as $tableInfo) {
             $table = is_array($tableInfo) ? ($tableInfo['name'] ?? null) : ($tableInfo->name ?? null);
             if (! $table || $table === 'students' || in_array($table, $generatedTables, true) || ! Schema::hasColumn($table, 'student_id')) {
@@ -761,7 +763,8 @@ class ImportController extends Controller
             Student::query()->where('branch_id', $history->branch_id)->whereIn('id', $studentIds)->delete();
 
             Guardian::query()->whereIn('id', $linkedGuardianIds)->get()->each(function (Guardian $guardian): void {
-                if (! $guardian->students()->exists() && ! $guardian->userAccounts()->exists()) {
+                if (! $guardian->students()->exists() && ! $guardian->userAccounts()->exists() && blank($guardian->password)
+                    && ! DB::table('portal_password_setup_tokens')->where('guardian_id', $guardian->id)->exists()) {
                     $guardian->delete();
                 }
             });

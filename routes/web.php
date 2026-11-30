@@ -148,7 +148,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::put('/admin/roles/{role}', [UserAdminController::class, 'roleUpdate'])->name('admin.roles.update');
     });
     Route::middleware('permission:granular')->group(function () {
-        Route::resource('students', StudentController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update']);
+        Route::resource('students', StudentController::class)->only(['index', 'create', 'store', 'show', 'edit', 'update', 'destroy']);
         Route::get('/students/{student}/photo', [StudentController::class, 'photo'])->name('students.photo');
         Route::post('/students/{student}/status', [StudentController::class, 'status'])->name('students.status');
         Route::post('/students/{student}/enrollments', [StudentController::class, 'enroll'])->name('students.enrollments.store');

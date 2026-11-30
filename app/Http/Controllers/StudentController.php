@@ -15,7 +15,9 @@ use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Services\AuditService;
 use App\Services\StudentRegisterNumberService;
+use App\Services\StudentRemovalService;
 use App\Services\TenantContext;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -27,6 +29,15 @@ use Illuminate\Validation\ValidationException;
  */
 class StudentController extends Controller
 {
+    /** Remove an eligible student only within the current tenant and branch access. */
+    public function destroy(Request $request, Student $student, StudentRemovalService $removal, AuditService $audit): RedirectResponse
+    {
+        abort_unless($request->user()->canAccessBranch($student->branch_id), 403);
+        $removal->remove($student, $audit);
+
+        return redirect()->route('students.index')->with('success', 'Student removed successfully.');
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();

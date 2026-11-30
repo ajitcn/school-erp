@@ -31,6 +31,7 @@ class EnsurePermission
             'admin.users.' => $routeName === 'admin.users.index' ? 'users.view' : 'users.manage',
             'admin.roles.' => $routeName === 'admin.roles.index' ? 'roles.view' : 'roles.manage',
             'students.' => match (true) {
+                $routeName === 'students.destroy' => 'students.delete',
                 str_contains($routeName, 'status') => 'students.status',
                 str_contains($routeName, 'enrollments') => 'students.enroll',
                 $method === 'GET' && str_contains($routeName, '.create') => 'students.create',
