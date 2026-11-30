@@ -110,6 +110,7 @@
                     $isBuiltIn = $role->tenant_id === null;
                     $hasBuiltInDefinition = $builtInRoleNames->contains($role->name);
                     $isAccessProtected = in_array($role->name, ['owner', 'administrator', 'super_admin'], true);
+                    $displayPermissions = $isAccessProtected && $isBuiltIn ? $permissions : $role->permissions;
                     $selectedPermissionIds = $role->permissions->pluck('id')->map(fn ($id) => (string) $id)->all();
                 @endphp
 
@@ -118,7 +119,7 @@
                         <summary class="role-management-heading role-card-heading">
                             <span class="role-summary-title">
                                 <strong>{{ $role->label }}</strong>
-                                <small><code>{{ $role->name }}</code> · {{ $role->permissions->count() }} permissions</small>
+                                <small><code>{{ $role->name }}</code> · {{ $displayPermissions->count() }} permissions</small>
                             </span>
                             <span class="role-summary-meta">
                                 @if ($isBuiltIn)
@@ -135,10 +136,10 @@
                         <div class="role-collapsible-content">
                             @if ($isBuiltIn)
                                 <div class="role-built-in-summary">
-                                    <strong>{{ $role->permissions->count() }} assigned permissions</strong>
-                                    @if ($role->permissions->isNotEmpty())
+                                    <strong>{{ $displayPermissions->count() }} {{ $isAccessProtected ? 'effective' : 'assigned' }} permissions</strong>
+                                    @if ($displayPermissions->isNotEmpty())
                                         <div class="role-permission-badges" aria-label="Assigned permissions">
-                                            @foreach ($role->permissions->sortBy('name') as $permission)
+                                            @foreach ($displayPermissions->sortBy('name') as $permission)
                                                 <span class="role-permission-badge" title="{{ $permission->name }}">
                                                     {{ $permission->label }}
                                                 </span>
