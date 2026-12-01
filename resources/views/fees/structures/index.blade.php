@@ -59,7 +59,9 @@
                 @endforelse
             </tbody>
         </x-admin.table>
-        <div class="p-3">{{ $structures->links() }}</div>
+        @if ($structures->hasPages())
+            <div class="p-3"><x-admin.pagination :paginator="$structures" /></div>
+        @endif
     </section>
 
     <script>
