@@ -107,6 +107,38 @@
                                 <p class="small text-muted mb-0">Choose a plan and payment option. For installments, the schedule must add up to the fee amount.</p>
                             </div>
                             <div class="alert alert-danger d-none" role="alert" data-modal-errors></div>
+                            @if ($packages->isNotEmpty())
+                                <div class="fee-modal-package mb-3">
+                                    <div class="fee-modal-package-controls">
+                                        <div class="fee-modal-package-select">
+                                            <label for="student-fee-package">Fee package (optional)</label>
+                                            <select id="student-fee-package" class="form-control bt-select fee-modal-package-picker" data-live-search="true" data-fee-package aria-describedby="student-fee-package-message">
+                                                <option value="">Choose a package</option>
+                                                @foreach ($packages as $package)
+                                                    <option value="{{ $package->id }}" data-plan-ids="{{ $package->plans->pluck('id')->toJson() }}">{{ $package->name }} · {{ $package->plans->count() }} fees</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-primary fee-modal-package-add" data-add-fee-package>Add package fees</button>
+                                    </div>
+                                    <small id="student-fee-package-message" class="form-text text-muted" data-fee-package-message aria-live="polite">Already assigned or unavailable fees will be skipped.</small>
+                                </div>
+                            @endif
+                            <details class="fee-shared-schedule mb-3" data-shared-schedule>
+                                <summary>Set installment dates for all selected fees</summary>
+                                <div class="fee-shared-schedule-body">
+                                    <p class="small text-muted mb-2">Enter the dates once. Each selected fee will be split evenly; you can adjust its amounts afterward.</p>
+                                    <div class="fee-shared-dates" data-shared-dates>
+                                        <div class="fee-shared-date" data-shared-date-row><label>Installment 1 date<input class="form-control js-datepicker" type="text" autocomplete="off" placeholder="DD/MM/YYYY" data-shared-date></label></div>
+                                        <div class="fee-shared-date" data-shared-date-row><label>Installment 2 date<input class="form-control js-datepicker" type="text" autocomplete="off" placeholder="DD/MM/YYYY" data-shared-date></label></div>
+                                    </div>
+                                    <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                                        <button class="btn btn-sm btn-outline-secondary" type="button" data-add-shared-date>Add date</button>
+                                        <button class="btn btn-sm btn-primary" type="button" data-apply-shared-schedule>Apply to selected fees</button>
+                                    </div>
+                                    <small class="form-text text-muted" data-shared-schedule-message aria-live="polite"></small>
+                                </div>
+                            </details>
                             <div class="fee-modal-items" data-fee-items></div>
                             <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-add-fee-card><i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Add more fee</button>
                         </section>
@@ -132,7 +164,7 @@
             <div class="form-row align-items-end fee-modal-entry-row">
                 <div class="form-group col-lg-4">
                     <label data-label-for="fee_structure_id">Fee</label>
-                    <select class="form-control bt-select" data-fee-field="fee_structure_id" data-fee-plan-select data-live-search="true" required>
+                    <select class="form-control bt-select student-fee-plan-picker" data-fee-field="fee_structure_id" data-fee-plan-select data-live-search="true" required>
                         <option value="">Choose a fee plan</option>
                         @foreach($availablePlans as $plan)
                             @php($planContext = collect([$plan->academicYear?->name, $plan->schoolClass?->name, $plan->course?->name, $plan->semester?->name])->filter()->join(' · '))

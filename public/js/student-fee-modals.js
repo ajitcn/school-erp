@@ -87,7 +87,7 @@
 
                 modal.html(await response.text());
                 if (window.initBtSelect) window.initBtSelect(modal[0]);
-                modal.find('.js-datepicker').datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, orientation: 'bottom auto' });
+                modal.find('.js-datepicker').datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, orientation: 'bottom auto', forceParse: false });
                 initializeFeeModal();
             } catch (error) {
                 modal.html('<div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 id="student-fee-modal-title" class="modal-title h5">Fee details</h2><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div><div class="modal-body"><div class="alert alert-danger mb-0">' + error.message + '</div></div></div></div>');
@@ -135,7 +135,7 @@
 
             modal.html(await response.text());
             if (window.initBtSelect) window.initBtSelect(modal[0]);
-            modal.find('.js-datepicker').datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, orientation: 'bottom auto' });
+            modal.find('.js-datepicker').datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, orientation: 'bottom auto', forceParse: false });
             initializeFeeModal();
         }
 
@@ -269,13 +269,14 @@
 
             function initializeDatepicker(input) {
                 if (window.jQuery && jQuery.fn.datepicker) {
-                    jQuery(input).datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, orientation: 'bottom auto' });
+                    jQuery(input).datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, orientation: 'bottom auto', forceParse: false });
                 }
             }
 
             function addInstallmentRow(card, rowIndex) {
                 var row = installmentTemplate.content.cloneNode(true).firstElementChild;
                 var feeIndex = card.dataset.feeIndex;
+                card.dataset.nextInstallmentIndex = Math.max(Number(card.dataset.nextInstallmentIndex || 0), rowIndex + 1);
 
                 row.querySelectorAll('[data-installment-field]').forEach(function (field) {
                     var name = field.dataset.installmentField;
@@ -365,11 +366,147 @@
                     return card.querySelector('[data-fee-plan-select]').value;
                 }).filter(Boolean);
                 var hasUniquePlans = new Set(selectedPlans).size === selectedPlans.length;
-                var allValid = cards.length > 0 && hasUniquePlans && cards.every(updateFeeCard);
+                var validCards = cards.map(updateFeeCard);
+                var allValid = cards.length > 0 && hasUniquePlans && validCards.every(Boolean);
                 saveButton.prop('disabled', !allValid);
             }
 
+            var sharedDates = form.find('[data-shared-dates]');
+            var sharedMessage = form.find('[data-shared-schedule-message]');
+
+            function renumberSharedDates() {
+                sharedDates.find('[data-shared-date-row]').each(function (index) {
+                    var label = this.querySelector('label');
+                    label.firstChild.nodeValue = 'Installment ' + (index + 1) + ' date';
+                });
+            }
+
+            form.find('[data-add-shared-date]').on('click.feeModal', function () {
+                var count = sharedDates.find('[data-shared-date-row]').length;
+                if (count >= 12) {
+                    sharedMessage.text('A shared schedule can have up to 12 installments.');
+                    return;
+                }
+                var row = document.createElement('div');
+                row.className = 'fee-shared-date';
+                row.setAttribute('data-shared-date-row', '');
+                var label = document.createElement('label');
+                label.append(document.createTextNode('Installment ' + (count + 1) + ' date'));
+                var input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'form-control js-datepicker';
+                input.autocomplete = 'off';
+                input.placeholder = 'DD/MM/YYYY';
+                input.setAttribute('data-shared-date', '');
+                label.append(input);
+                var remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-outline-danger';
+                remove.setAttribute('data-remove-shared-date', '');
+                remove.setAttribute('aria-label', 'Remove installment date');
+                remove.textContent = '×';
+                row.append(label, remove);
+                sharedDates.append(row);
+                initializeDatepicker(input);
+                sharedMessage.text('');
+            });
+
+            form.on('click.feeModal', '[data-remove-shared-date]', function () {
+                var row = this.closest('[data-shared-date-row]');
+                if (jQuery.fn.datepicker) jQuery(row.querySelector('[data-shared-date]')).datepicker('destroy');
+                row.remove();
+                renumberSharedDates();
+                sharedMessage.text('');
+            });
+
+            form.find('[data-apply-shared-schedule]').on('click.feeModal', function () {
+                var dates = Array.from(sharedDates.find('[data-shared-date]')).map(function (input) { return input.value.trim(); });
+                var previous = 0;
+                var validDates = dates.every(function (value) {
+                    var match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+                    if (!match) return false;
+                    var day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+                    var date = new Date(year, month - 1, day);
+                    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day || date.getTime() <= previous) return false;
+                    previous = date.getTime();
+                    return true;
+                });
+                if (!validDates) {
+                    sharedMessage.text('Enter valid installment dates in ascending order.');
+                    return;
+                }
+                var cards = Array.from(items.find('[data-fee-item]')).filter(function (card) {
+                    return Boolean(card.querySelector('[data-fee-plan-select]').value);
+                });
+                if (!cards.length) {
+                    sharedMessage.text('Choose at least one fee before applying the schedule.');
+                    return;
+                }
+                if (cards.some(function (card) { return Math.round(Number(card.querySelector('[data-fee-plan-amount]').value) * 100) < dates.length; })) {
+                    sharedMessage.text('Each fee must be large enough for all installments.');
+                    return;
+                }
+                var hasExistingSchedule = cards.some(function (card) {
+                    return card.querySelector('[data-fee-mode]').value === 'installment'
+                        && Array.from(card.querySelectorAll('[data-installment-field="amount"], [data-installment-field="due_date"]')).some(function (input) { return input.value.trim() !== ''; });
+                });
+                if (hasExistingSchedule && !window.confirm('Replace the existing installment details for the selected fees?')) return;
+                cards.forEach(function (card) {
+                    var amount = Math.round(Number(card.querySelector('[data-fee-plan-amount]').value) * 100);
+                    var base = Math.floor(amount / dates.length);
+                    var remainder = amount % dates.length;
+                    card.querySelector('[data-fee-mode]').value = 'installment';
+                    var container = card.querySelector('[data-installment-rows]');
+                    jQuery(container).find('.js-datepicker').each(function () { if (jQuery.fn.datepicker) jQuery(this).datepicker('destroy'); });
+                    container.replaceChildren();
+                    card.dataset.nextInstallmentIndex = '0';
+                    dates.forEach(function (date, index) {
+                        var row = addInstallmentRow(card, index);
+                        row.querySelector('[data-installment-field="amount"]').value = ((base + (index < remainder ? 1 : 0)) / 100).toFixed(2);
+                        row.querySelector('[data-installment-field="due_date"]').value = date;
+                    });
+                });
+                updateFeeCards();
+                sharedMessage.text('Installment dates applied to ' + cards.length + ' selected fee(s). Review the amounts before saving.');
+            });
+
             addFeeButton.on('click.feeModal', addFeeCard);
+            form.find('[data-add-fee-package]').on('click.feeModal', function () {
+                var packageSelect = form.find('[data-fee-package]').get(0);
+                var message = form.find('[data-fee-package-message]');
+                var selected = packageSelect && packageSelect.selectedOptions[0];
+                if (!selected || !selected.value) {
+                    message.text('Choose a fee package first.');
+                    return;
+                }
+                var planIds = JSON.parse(selected.dataset.planIds || '[]').map(String);
+                var added = 0;
+                var skipped = 0;
+                planIds.forEach(function (planId) {
+                    var cards = Array.from(items.find('[data-fee-item]'));
+                    if (cards.some(function (card) { return card.querySelector('[data-fee-plan-select]').value === planId; })) {
+                        skipped++;
+                        return;
+                    }
+                    var available = cardTemplate.content.querySelector('[data-fee-plan-select] option[value="' + planId + '"]');
+                    if (!available) {
+                        skipped++;
+                        return;
+                    }
+                    var card = cards.find(function (item) { return !item.querySelector('[data-fee-plan-select]').value; });
+                    if (!card) {
+                        addFeeCard();
+                        card = items.find('[data-fee-item]').last().get(0);
+                    }
+                    var select = jQuery(card.querySelector('[data-fee-plan-select]'));
+                    if (select.data('selectpicker')) select.selectpicker('val', planId);
+                    else select.val(planId);
+                    select.trigger('change');
+                    added++;
+                });
+                updateFeeCards();
+                message.text(added + ' fee(s) added. ' + skipped + ' already assigned, selected, or unavailable.');
+            });
             modal.on('change.feeModal', '[data-fee-plan-select]', function () {
                 var card = this.closest('[data-fee-item]');
                 var previousValue = this.dataset.lastValidValue || '';
@@ -410,7 +547,7 @@
             });
             modal.on('click.feeModal', '[data-add-installment]', function () {
                 var card = this.closest('[data-fee-item]');
-                addInstallmentRow(card, card.querySelectorAll('[data-installment-row]').length);
+                addInstallmentRow(card, Number(card.dataset.nextInstallmentIndex || 0));
                 updateFeeCards();
             });
             modal.on('click.feeModal', '[data-remove-installment]', function () {
@@ -442,6 +579,7 @@
                     card.querySelector('[data-fee-full-date] input').value = '';
                     card.querySelector('[data-fee-plan-error]').classList.add('d-none');
                     card.querySelector('[data-installment-rows]').replaceChildren();
+                    card.dataset.nextInstallmentIndex = '0';
                 }
                 updateFeeCards();
             });
@@ -604,16 +742,17 @@
                 errorBox.classList.add('d-none');
                 errorBox.textContent = '';
 
-                form.querySelectorAll('.js-datepicker').forEach(function (input) {
+                var formData = new FormData(form);
+                form.querySelectorAll('.js-datepicker[name]:not(:disabled)').forEach(function (input) {
                     var match = input.value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-                    if (match) input.value = match[3] + '-' + match[2] + '-' + match[1];
+                    if (match) formData.set(input.name, match[3] + '-' + match[2] + '-' + match[1]);
                 });
                 submitButton.disabled = true;
 
                 try {
                     var response = await fetch(form.action, {
                         method: 'POST',
-                        body: new FormData(form),
+                        body: formData,
                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
                     });
                     var result = await response.json();

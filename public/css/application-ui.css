@@ -3441,6 +3441,20 @@ body.admin-dark .role-form-actions {
 .setup-inline-edit-form { min-width: 320px; }
 
 /* Bootstrap-select appearance for searchable multi-value form controls. */
+body.admin-body .admin-content .bootstrap-select.fee-package-picker.form-control {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+body.admin-body .bs-container.fee-package-picker .inner[role="listbox"] {
+    max-height: 260px !important;
+    overflow-y: auto !important;
+}
+
 body.admin-body .admin-content .bootstrap-select {
     width: 100% !important;
 }
@@ -4629,6 +4643,65 @@ body.admin-dark #student-fee-modal .fee-collection-summary-icon {
     gap: 14px;
 }
 
+.fee-modal-package-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.fee-modal-package-select {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.fee-modal-package-select label {
+    display: block;
+    margin-bottom: 6px;
+}
+
+#student-fee-modal .fee-modal-package-picker.bootstrap-select.form-control {
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#student-fee-modal .fee-modal-package-picker > .dropdown-toggle.form-control,
+#student-fee-modal .fee-modal-package-add {
+    min-height: 42px;
+}
+
+.fee-modal-package-add {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.fee-shared-schedule {
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-surface);
+}
+
+.fee-shared-schedule summary {
+    padding: 11px 14px;
+    color: var(--ui-primary);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.fee-shared-schedule-body { padding: 0 14px 14px; }
+.fee-shared-dates { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.fee-shared-date { display: flex; align-items: flex-end; gap: 5px; }
+.fee-shared-date label { margin: 0; font-size: 12px; }
+.fee-shared-date input { width: 150px; margin-top: 4px; }
+
+@media (max-width: 575.98px) {
+    .fee-modal-package-controls { flex-direction: column; align-items: stretch; }
+    .fee-modal-package-add { width: 100%; }
+}
+
 .fee-modal-item {
     padding: 16px 16px 12px;
     border: 1px solid var(--ui-border);
@@ -4686,6 +4759,14 @@ body.admin-dark #student-fee-modal .fee-collection-summary-icon {
     border-color: #78a6e7;
     outline: 0;
     box-shadow: 0 0 0 3px var(--ui-focus);
+}
+
+/* Bootstrap Select moves this menu to the body, outside the modal's scroll area. */
+body.admin-body .bs-container.student-fee-plan-picker .inner[role="listbox"] {
+    max-height: min(220px, 35vh) !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
 }
 
 @media (min-width: 992px) {

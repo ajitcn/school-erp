@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{{ asset('css/admin-menu.css') }}">
     <link rel="stylesheet" href="{{ asset('css/admin-shell.css?v=9') }}">
     <link rel="stylesheet" href="{{ asset('css/dashboard.css?v=4') }}">
-        <link rel="stylesheet" href="{{ asset('css/application-ui.css?v=112') }}">
+        <link rel="stylesheet" href="{{ asset('css/application-ui.css?v=116') }}">
         <link rel="stylesheet" href="{{ asset('css/platform.css?v=6') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-datepicker/1.10.0/css/bootstrap-datepicker.min.css">
 </head>

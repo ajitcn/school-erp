@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\AcademicYear;
 use App\Models\Branch;
 use App\Models\FeeComponent;
+use App\Models\FeePackage;
 use App\Models\FeeStructure;
 use App\Models\Student;
 use App\Models\StudentFeeAssignment;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -70,7 +72,14 @@ class StudentFeeController extends Controller
             ->reject(fn (FeeStructure $plan) => $existingPlanIds->contains($plan->id) || $existingPlanSignatures->contains($planSignature($plan)))
             ->values();
 
-        return view('fees.students._setup-modal', compact('student', 'enrollment', 'plans', 'unpricedPlans', 'availablePlans', 'existingAssignments', 'existingFeeGroups'));
+        $packages = $enrollment && Schema::hasTable('fee_packages') && Schema::hasTable('fee_package_items')
+            ? FeePackage::query()->with('plans')->where('branch_id', $student->branch_id)->where('is_active', true)
+                ->where(fn ($query) => $query->whereNull('academic_year_id')->orWhere('academic_year_id', $enrollment->academic_year_id))
+                ->where(fn ($query) => $query->whereNull('school_class_id')->orWhere('school_class_id', $enrollment->school_class_id))
+                ->orderBy('name')->get()
+            : collect();
+
+        return view('fees.students._setup-modal', compact('student', 'enrollment', 'plans', 'unpricedPlans', 'availablePlans', 'existingAssignments', 'existingFeeGroups', 'packages'));
     }
 
     /** Update an assigned installment only while it has no payment allocations. */
@@ -358,7 +367,16 @@ class StudentFeeController extends Controller
         }
 
         DB::transaction(function () use ($preparedFees, $student, $yearId) {
+            // Serialize assignments for this student so concurrent submissions cannot add the same plan twice.
+            $lockedStudent = Student::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
             foreach ($preparedFees as $preparedFee) {
+                if ($lockedStudent->feeAssignments()->whereHas('component', fn ($query) => $query
+                    ->where('fee_structure_id', $preparedFee['plan']->id)
+                    ->where('academic_year_id', $yearId))->exists()) {
+                    throw ValidationException::withMessages([
+                        'fees' => 'A selected fee plan was already assigned for this academic year. Refresh and try again.',
+                    ]);
+                }
                 foreach ($preparedFee['rows'] as $index => $row) {
                     $component = FeeComponent::create([
                         'fee_structure_id' => $preparedFee['plan']->id,

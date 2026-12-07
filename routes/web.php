@@ -11,6 +11,7 @@ use App\Http\Controllers\BiometricController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExaminationController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\FeePackageController;
 use App\Http\Controllers\FeeStructureController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\MessageController;
@@ -257,6 +258,10 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::delete('/academic/{type}/{id}', [AcademicStructureController::class, 'destroy'])->name('academic.destroy');
         Route::put('/fees/assignments/{assignment}', [FeeStructureController::class, 'updateAssignment'])->name('fees.assignments.update');
         Route::get('/fees/structures', [FeeStructureController::class, 'index'])->name('fees.structures.index');
+        Route::get('/fees/packages', [FeePackageController::class, 'index'])->name('fees.packages.index');
+        Route::post('/fees/packages', [FeePackageController::class, 'store'])->name('fees.packages.store');
+        Route::put('/fees/packages/{feePackage}', [FeePackageController::class, 'update'])->name('fees.packages.update');
+        Route::post('/fees/packages/{feePackage}/toggle', [FeePackageController::class, 'toggle'])->name('fees.packages.toggle');
         Route::post('/fees/structures', [FeeStructureController::class, 'store'])->name('fees.structures.store');
         Route::get('/fees/structures/{feeStructure}/edit', [FeeStructureController::class, 'edit'])->name('fees.structures.edit');
         Route::put('/fees/structures/{feeStructure}', [FeeStructureController::class, 'update'])->name('fees.structures.update');

@@ -153,6 +153,7 @@
             <x-admin.menu-group id="finance-menu" label="Finance" icon="F" :open="$financeOpen">
                 @if (Route::has('fees.structures.index') && auth()->user()->hasPermission('fees.view'))
                     <x-admin.menu-item href="{{ route('fees.structures.index') }}" label="Fee structures" icon="F" :active="request()->routeIs('fees.structures.*') || request()->routeIs('fees.installments.*')" />
+                    <x-admin.menu-item href="{{ route('fees.packages.index') }}" label="Fee packages" icon="P" :active="request()->routeIs('fees.packages.*')" />
                     <x-admin.menu-item href="{{ route('fees.assignments.index') }}" label="Fee Installments List" icon="S" :active="request()->routeIs('fees.assignments.*')" />
                 @endif
 

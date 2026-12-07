@@ -65,6 +65,11 @@ class EnsurePermission
                 str_contains($routeName, 'edit') || str_contains($routeName, 'update') || str_contains($routeName, 'deactivate') => 'fees.plan.edit',
                 default => 'fees.view',
             },
+            'fees.packages.' => match (true) {
+                str_contains($routeName, 'store') => 'fees.plan.create',
+                str_contains($routeName, 'update') || str_contains($routeName, 'toggle') => 'fees.plan.edit',
+                default => 'fees.view',
+            },
             'payments.' => match (true) {
                 str_contains($routeName, 'corrections') => 'payments.edit',
                 str_contains($routeName, 'refunds') => 'payments.refund',
