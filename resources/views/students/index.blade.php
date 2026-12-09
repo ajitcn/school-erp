@@ -10,6 +10,11 @@
         $statusOptions = collect(['active', 'inactive', 'graduated', 'transferred', 'withdrawn'])
             ->map(fn ($status) => ['value' => $status, 'label' => ucfirst($status)])
             ->all();
+        $canAssignFees = auth()->user()->hasPermission('fees.assign');
+        $canCollectFees = auth()->user()->hasPermission('payments.collect');
+        $billingAvailable = $canAssignFees && $canCollectFees
+            && \Illuminate\Support\Facades\Schema::hasTable('fee_bill_assignment_links')
+            && \Illuminate\Support\Facades\Schema::hasColumn('fee_bills', 'request_key');
     @endphp
 
     <x-admin.page-header
@@ -143,13 +148,13 @@
                         </td>
                         <td class="text-right">
                             <x-admin.dropdown label="Actions" :portal="true">
-                                @if(auth()->user()->hasPermission('fees.assign'))
+                                @if($canAssignFees && ! $billingAvailable)
                                     <button class="dropdown-item" type="button" data-open-fee-modal="{{ route('students.fees.setup-modal', $student) }}"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i><span>Add Fee</span></button>
                                 @endif
-                                @if(auth()->user()->hasPermission('payments.collect'))
+                                @if($canCollectFees)
                                     <button class="dropdown-item" type="button" data-open-fee-modal="{{ route('students.fees.collect-modal', $student) }}"><i class="fa-solid fa-wallet" aria-hidden="true"></i><span>Collect Fee</span></button>
                                 @endif
-                                @if(auth()->user()->hasPermission('fees.assign') || auth()->user()->hasPermission('payments.collect'))
+                                @if($canAssignFees || $canCollectFees)
                                     <div class="dropdown-divider"></div>
                                 @endif
                                 <a class="dropdown-item" href="{{ route('students.show', $student) }}"><i class="fa-regular fa-eye" aria-hidden="true"></i><span>View student</span></a>

@@ -11,6 +11,7 @@ use App\Http\Controllers\BiometricController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExaminationController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\FeeBillController;
 use App\Http\Controllers\FeePackageController;
 use App\Http\Controllers\FeeStructureController;
 use App\Http\Controllers\ImportController;
@@ -129,6 +130,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/students/{student}/fees/setup-modal', [StudentFeeController::class, 'setupModal'])->name('students.fees.setup-modal');
         Route::get('/students/{student}/fees/create', [StudentFeeController::class, 'create'])->name('students.fees.create');
         Route::post('/students/{student}/fees', [StudentFeeController::class, 'store'])->name('students.fees.store');
+        Route::post('/students/{student}/fees/bills', [FeeBillController::class, 'store'])->name('students.fees.bills.store');
         Route::put(
             '/students/{student}/fees/{assignment}',
             [StudentFeeController::class, 'updateAssignment'],
@@ -186,6 +188,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/payments/students/search', [PaymentController::class, 'searchStudents'])->name('payments.students.search');
         Route::get('/payments/students/{student}/dues', [PaymentController::class, 'studentDues'])->name('payments.students.dues');
         Route::get('/payments/create', [PaymentController::class, 'create'])->name('payments.create');
+        Route::get('/payments/receipts', [PaymentController::class, 'receipts'])->name('payments.receipts.index');
         Route::post('/payments', [PaymentController::class, 'store'])->name('payments.store');
         Route::post('/payments/{payment}/correction', [PaymentController::class, 'requestCorrection'])->name('payments.corrections.store');
         Route::post('/payments/{payment}/refund', [PaymentController::class, 'requestRefund'])->name('payments.refunds.store');

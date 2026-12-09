@@ -1118,6 +1118,25 @@ body.admin-dark .attendance-detail-context-item + .attendance-detail-context-ite
     font-size: 24px;
 }
 
+.fee-assignment-summary.installment-summary {
+    display: grid;
+    padding: 0;
+    margin-bottom: 14px;
+    border: 0;
+    background: transparent;
+}
+
+.installment-summary .admin-stat-content {
+    min-width: 0;
+}
+
+.installment-summary.installment-amounts .admin-stat strong {
+    font-size: clamp(.95rem, 1.35vw, 1.25rem);
+    font-variant-numeric: tabular-nums;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .fee-assignment-summary .stat-icon {
     display: inline-flex;
     width: 42px;
@@ -1188,8 +1207,82 @@ body.admin-dark .attendance-detail-context-item + .attendance-detail-context-ite
     font-size: 11px;
 }
 
+.receipt-ledger-heading {
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.receipt-search-form {
+    width: min(100%, 480px);
+    margin: 0;
+}
+.installment-search-form {
+    width: min(100%, 480px);
+    margin: 0;
+}
+.installment-ledger-heading {
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.receipt-search-controls {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.receipt-search-controls .form-control {
+    flex: 1 1 auto;
+    width: 0;
+    min-width: 0;
+    height: 42px;
+    border-radius: 8px;
+}
+
+.receipt-search-controls .btn {
+    flex: 0 0 auto;
+    min-height: 42px;
+    border-radius: 8px;
+}
+
+.receipt-search-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
 .fee-assignment-table {
     min-width: 1180px;
+}
+
+.installment-ledger-table {
+    width: 100%;
+    min-width: 920px;
+    table-layout: fixed;
+}
+.installment-ledger-table th,
+.installment-ledger-table td {
+    overflow-wrap: anywhere;
+}
+.installment-ledger-table thead th,
+.installment-ledger-table tbody td {
+    padding: 11px 8px;
+}
+.installment-ledger-table th:nth-child(1) { width: 17%; }
+.installment-ledger-table th:nth-child(2) { width: 20%; }
+.installment-ledger-table th:nth-child(3) { width: 13%; }
+.installment-ledger-table th:nth-child(4),
+.installment-ledger-table th:nth-child(5),
+.installment-ledger-table th:nth-child(6) { width: 10%; }
+.installment-ledger-table th:nth-child(7) { width: 9%; }
+.installment-ledger-table th:nth-child(8) { width: 11%; }
+.installment-ledger-table .fee-ledger-actions {
+    min-width: 0;
+    white-space: normal;
+}
+.installment-ledger-table .fee-ledger-actions > .btn {
+    margin-bottom: 4px;
 }
 
 .fee-assignment-table thead th {
@@ -1205,6 +1298,37 @@ body.admin-dark .attendance-detail-context-item + .attendance-detail-context-ite
     color: var(--ui-ink);
     font-size: 12px;
     vertical-align: middle;
+}
+
+.receipt-history-table {
+    width: 100%;
+    min-width: 720px;
+    table-layout: fixed;
+}
+
+.receipt-history-table th,
+.receipt-history-table td {
+    overflow-wrap: anywhere;
+}
+
+.receipt-history-table thead th,
+.receipt-history-table tbody td {
+    padding: 10px 8px;
+}
+
+.receipt-history-table th:nth-child(1) { width: 24%; }
+.receipt-history-table th:nth-child(2) { width: 20%; }
+.receipt-history-table th:nth-child(3) { width: 18%; }
+.receipt-history-table th:nth-child(4) { width: 12%; }
+.receipt-history-table th:nth-child(5) { width: 12%; }
+.receipt-history-table th:nth-child(6) { width: 14%; }
+
+.receipt-history-table .fee-ledger-meta {
+    max-width: none;
+}
+
+.receipt-history-table .btn {
+    padding: .3rem .5rem;
 }
 
 .fee-ledger-student,
@@ -2895,6 +3019,9 @@ body.admin-body .admin-menu-item.is-disabled:hover {
 }
 .role-card-heading {
     align-items: center;
+    margin-bottom: 0;
+}
+.role-collapsible[open] > .role-card-heading {
     padding-bottom: .9rem;
     border-bottom: 1px solid var(--admin-border, #e5eaf1);
 }
@@ -2921,6 +3048,14 @@ body.admin-body .admin-menu-item.is-disabled:hover {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
     gap: .75rem;
+}
+.role-permission-search {
+    max-width: 25rem;
+    margin: .8rem 0 1rem;
+}
+.role-permission-option[hidden],
+.role-permission-group[hidden] {
+    display: none;
 }
 .role-permission-group {
     min-width: 0;
@@ -2993,6 +3128,34 @@ body.admin-body .admin-menu-item.is-disabled:hover {
     flex-wrap: wrap;
     gap: .5rem;
     margin-top: .45rem;
+}
+.role-assigned-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: .75rem;
+    margin-top: .6rem;
+}
+.role-assigned-group {
+    min-width: 0;
+    padding: .85rem;
+    border: 1px solid var(--admin-border, #e2e8f0);
+    border-radius: .65rem;
+    background: var(--admin-surface-subtle, #f8fafc);
+}
+.role-assigned-group h3 {
+    display: flex;
+    justify-content: space-between;
+    margin: 0;
+    color: var(--admin-text, #243247);
+    font-size: .85rem;
+    font-weight: 700;
+}
+.role-assigned-group h3 span {
+    color: var(--admin-text-muted, #66758a);
+    font-size: .75rem;
+}
+body.admin-dark .role-assigned-group {
+    background: rgba(255, 255, 255, .035);
 }
 .role-permission-badge {
     display: inline-flex;
@@ -4692,6 +4855,108 @@ body.admin-dark #student-fee-modal .fee-collection-summary-icon {
 }
 
 .fee-shared-schedule-body { padding: 0 14px 14px; }
+
+.collect-bill-panel .fee-shared-schedule-body {
+    display: grid;
+    gap: 12px;
+}
+
+.collect-bill-section {
+    min-width: 0;
+    margin: 0;
+    padding: 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 10px;
+    background: var(--ui-surface);
+}
+
+.collect-bill-section legend {
+    float: none;
+    width: auto;
+    padding: 0 5px;
+}
+
+.collect-bill-section [data-bill-package-message]:empty,
+.collect-bill-panel [data-bill-message]:empty {
+    display: none;
+}
+
+.collect-bill-totals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+    gap: 8px;
+    margin: 0;
+}
+
+.collect-bill-totals > div {
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 8px;
+    background: var(--ui-surface);
+}
+
+.collect-bill-totals dt {
+    color: var(--ui-muted);
+    font-size: .75rem;
+}
+
+.collect-bill-totals dd {
+    margin: 3px 0 0;
+    color: var(--ui-ink);
+    font-size: 1rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.collect-bill-totals {
+    --bill-total-color: #245fb4;
+    --bill-received-color: #147551;
+    --bill-balance-color: #92520b;
+}
+
+body.admin-dark .collect-bill-totals {
+    --bill-total-color: #a8caff;
+    --bill-received-color: #91dfba;
+    --bill-balance-color: #ffd18b;
+}
+
+.collect-bill-totals dd:has([data-bill-total]) {
+    color: var(--bill-total-color);
+}
+
+.collect-bill-totals dd:has([data-bill-received-total]) {
+    color: var(--bill-received-color);
+}
+
+.collect-bill-totals dd:has([data-bill-balance]) {
+    color: var(--bill-balance-color);
+}
+
+body:not(.admin-dark) .collect-fee-dialog {
+    --collect-fee-section-bg: #f4f5f7;
+}
+
+body:not(.admin-dark) .collect-fee-dialog .collect-bill-section,
+body:not(.admin-dark) .collect-fee-dialog .collect-bill-totals > div,
+body:not(.admin-dark) .collect-fee-dialog .fee-collection-summary,
+body:not(.admin-dark) .collect-fee-dialog .fee-due-items,
+body:not(.admin-dark) .collect-fee-dialog .fee-payment-summary {
+    background: var(--collect-fee-section-bg);
+}
+
+body:not(.admin-dark) .collect-fee-dialog .fee-due-items {
+    padding: 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 11px;
+}
+
+@media (min-width: 992px) {
+    #student-fee-modal .collect-fee-dialog {
+        max-width: min(960px, calc(100vw - 3.5rem));
+    }
+}
 .fee-shared-dates { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
 .fee-shared-date { display: flex; align-items: flex-end; gap: 5px; }
 .fee-shared-date label { margin: 0; font-size: 12px; }
@@ -5144,6 +5409,73 @@ body.admin-body:not(.admin-dark) .financial-report-summary .stat-icon-tone-purpl
 }
 
 .payment-dashboard-metrics .stat-icon { color: #fff !important; }
+
+.receipt-amounts.payment-dashboard-metrics {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 12px;
+}
+
+.receipt-amounts .admin-stat {
+    gap: 12px;
+    padding: 16px;
+    border-radius: 12px;
+}
+
+.receipt-amounts .admin-stat-label {
+    font-size: .8125rem;
+    font-weight: 600;
+    white-space: normal;
+}
+
+.receipt-amounts .admin-stat .admin-stat-value {
+    margin: 4px 0 0;
+    font-size: clamp(1.25rem, 1.8vw, 1.625rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.receipt-amounts .stat-icon {
+    display: inline-flex;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+}
+
+body:not(.admin-dark) .receipt-amounts .admin-stat {
+    border: 1px solid var(--receipt-card-border);
+    background: linear-gradient(115deg, var(--receipt-card-background), var(--ui-surface, #fff));
+}
+
+body:not(.admin-dark) .receipt-amounts .admin-stat:has(.stat-icon-tone-primary) {
+    --receipt-card-accent: #245fb4;
+    --receipt-card-background: #f0f6ff;
+    --receipt-card-border: #d5e4fa;
+}
+
+body:not(.admin-dark) .receipt-amounts .admin-stat:has(.stat-icon-tone-success) {
+    --receipt-card-accent: #147551;
+    --receipt-card-background: #edf8f2;
+    --receipt-card-border: #cce8dc;
+}
+
+body:not(.admin-dark) .receipt-amounts .admin-stat:has(.stat-icon-tone-purple) {
+    --receipt-card-accent: #7042a5;
+    --receipt-card-background: #f6f0fc;
+    --receipt-card-border: #e8dcf5;
+}
+
+body:not(.admin-dark) .receipt-amounts .admin-stat-value {
+    color: var(--receipt-card-accent);
+}
+
+body:not(.admin-dark) .receipt-amounts .stat-icon {
+    background: var(--receipt-card-accent) !important;
+}
 
 .payment-student-picker { position: relative; }
 .payment-student-picker > input { min-height: 42px; }

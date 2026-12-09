@@ -9,12 +9,14 @@ use App\Models\FeePackage;
 use App\Models\FeeStructure;
 use App\Models\Student;
 use App\Models\StudentFeeAssignment;
+use App\Services\FeeInstallmentLedger;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 /** Creates student-specific charges and lists their installment balances. */
 class StudentFeeController extends Controller
@@ -23,6 +25,13 @@ class StudentFeeController extends Controller
     public function setupModal(Request $request, Student $student)
     {
         abort_unless($request->user()->canAccessBranch($student->branch_id), 403);
+
+        return view('fees.students._setup-modal', $this->feeSetupData($student));
+    }
+
+    /** Load eligible plans and packages for the student's active enrollment. */
+    private function feeSetupData(Student $student): array
+    {
         $enrollment = $student->enrollments()->where('status', 'active')->with('academicYear')->latest()->first();
         $plans = $enrollment ? FeeStructure::query()->with(['academicYear', 'schoolClass', 'course', 'semester'])
             ->where('branch_id', $student->branch_id)->where('is_active', true)
@@ -79,7 +88,7 @@ class StudentFeeController extends Controller
                 ->orderBy('name')->get()
             : collect();
 
-        return view('fees.students._setup-modal', compact('student', 'enrollment', 'plans', 'unpricedPlans', 'availablePlans', 'existingAssignments', 'existingFeeGroups', 'packages'));
+        return compact('student', 'enrollment', 'plans', 'unpricedPlans', 'availablePlans', 'existingAssignments', 'existingFeeGroups', 'packages');
     }
 
     /** Update an assigned installment only while it has no payment allocations. */
@@ -96,6 +105,9 @@ class StudentFeeController extends Controller
 
         DB::transaction(function () use ($assignment, $data, $student) {
             $lockedAssignment = StudentFeeAssignment::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+            if (Schema::hasTable('fee_bill_assignment_links') && $lockedAssignment->billLink()->exists()) {
+                throw ValidationException::withMessages(['assignment' => 'This charge belongs to a bill and cannot be changed separately.']);
+            }
             $paidAmount = $lockedAssignment->allocations()->lockForUpdate()->get()->sum('amount');
 
             if ((float) $paidAmount > 0) {
@@ -178,6 +190,9 @@ class StudentFeeController extends Controller
             }
 
             $assignmentIds = $assignments->modelKeys();
+            if (Schema::hasTable('fee_bill_assignment_links') && $assignments->contains(fn (StudentFeeAssignment $item): bool => $item->billLink()->exists())) {
+                throw ValidationException::withMessages(['fee' => 'This charge belongs to a bill and cannot be removed separately.']);
+            }
             $paymentExists = DB::table('payment_allocations')
                 ->whereIn('student_fee_assignment_id', $assignmentIds)
                 ->lockForUpdate()
@@ -210,25 +225,38 @@ class StudentFeeController extends Controller
         return redirect()->route('students.index')->with('success', 'Unpaid fee plan removed from the student.');
     }
 
-    /** Return only outstanding, already assigned student charges for collection. */
+    /** Show new billing alongside outstanding charges, including previous years. */
     public function collectModal(Request $request, Student $student)
     {
         abort_unless($request->user()->canAccessBranch($student->branch_id), 403);
         $enrollment = $student->enrollments()->where('status', 'active')->latest()->first();
-        $assignments = $student->feeAssignments()->with(['component.structure', 'component.academicYear', 'allocations'])
+        $accessibleBranches = $request->user()->accessibleBranchIds();
+        $assignments = $student->feeAssignments()->with(['component.structure.branch', 'component.structure.academicYear', 'component.academicYear', 'allocations'])
+            ->when($accessibleBranches !== null, fn ($query) => $query->whereHas(
+                'component.structure',
+                fn ($structure) => $structure->whereIn('branch_id', $accessibleBranches),
+            ))
             ->get()->map(function (StudentFeeAssignment $assignment) {
                 $assignment->setAttribute('balance_due', $assignment->balanceDue());
 
                 return $assignment;
             })->filter(fn (StudentFeeAssignment $assignment) => $assignment->balance_due > 0)->values();
+        if (Schema::hasTable('fee_bill_assignment_links')) {
+            $assignments->load('billLink.installment');
+        }
 
-        // Keep a single receipt within one academic year while showing all current-year dues together.
-        $yearId = $enrollment?->academic_year_id
-            ?? $assignments->first(fn (StudentFeeAssignment $assignment) => $assignment->component?->academic_year_id
-                ?? $assignment->component?->structure?->academic_year_id)?->component?->academic_year_id
-            ?? $assignments->first()?->component?->structure?->academic_year_id;
-        $assignments = $assignments->filter(fn (StudentFeeAssignment $assignment) => (int) ($assignment->component?->academic_year_id
-            ?? $assignment->component?->structure?->academic_year_id) === (int) $yearId)
+        // Each receipt covers one issuing campus and academic year, including undated legacy dues.
+        $dueGroups = $assignments->groupBy(fn (StudentFeeAssignment $assignment): string => sprintf(
+            '%d:%d',
+            $assignment->component?->structure?->branch_id,
+            $assignment->component?->academic_year_id ?? $assignment->component?->structure?->academic_year_id,
+        ));
+        $dueGroup = sprintf('%d:%d', $request->integer('due_branch', $student->branch_id), $request->integer('due_year', (int) $enrollment?->academic_year_id));
+        if (! $dueGroups->has($dueGroup)) {
+            $dueGroup = $dueGroups->keys()->first();
+        }
+        $yearId = $dueGroup ? (int) explode(':', $dueGroup)[1] : null;
+        $assignments = $dueGroups->get($dueGroup, collect())
             ->sortBy(fn (StudentFeeAssignment $assignment) => sprintf(
                 '%s-%06d-%010d',
                 $assignment->component?->due_date?->format('Y-m-d') ?? '9999-12-31',
@@ -237,7 +265,14 @@ class StudentFeeController extends Controller
             ))
             ->values();
 
-        return view('fees.students._collect-modal', compact('student', 'enrollment', 'assignments'));
+        $billing = $request->user()->hasPermission('fees.assign')
+            && Schema::hasTable('fee_bill_assignment_links')
+            && Schema::hasColumn('fee_bills', 'request_key')
+                ? $this->feeSetupData($student)
+                : null;
+
+        $selectedInstallment = $request->integer('bill_installment');
+        return view('fees.students._collect-modal', compact('student', 'enrollment', 'assignments', 'dueGroups', 'dueGroup', 'yearId', 'billing', 'selectedInstallment'));
     }
 
     /** Show fee plans that fit the student's branch and active enrollment. */
@@ -400,10 +435,11 @@ class StudentFeeController extends Controller
     }
 
     /** Display the searchable installment ledger. */
-    public function index(Request $request)
+    public function index(Request $request, FeeInstallmentLedger $ledger): View
     {
         $user = $request->user();
         $filters = $request->validate([
+            'q' => 'nullable|string|max:120',
             'branch_id' => 'nullable|integer',
             'student_id' => 'nullable|integer',
             'academic_year_id' => 'nullable|integer',
@@ -422,7 +458,7 @@ class StudentFeeController extends Controller
             ->whereHas('student', fn ($students) => $students
                 ->when($branchId, fn ($query) => $query->where('branch_id', $branchId))
                 ->when(! $branchId && $accessibleBranches !== null, fn ($query) => $query->whereIn('branch_id', $accessibleBranches)))
-            ->when($filters['student_id'] ?? null, fn ($query, $studentId) => $query->where('student_id', $studentId))
+            ->when($filters['student_id'] ?? null, fn ($query, $studentId) => $query->where('student_fee_assignments.student_id', $studentId))
             ->when($filters['academic_year_id'] ?? null, fn ($query, $yearId) => $query->whereHas('component', fn ($component) => $component
                 ->where('academic_year_id', $yearId)
                 ->orWhere(fn ($legacyComponent) => $legacyComponent
@@ -431,37 +467,13 @@ class StudentFeeController extends Controller
             ->when($filters['due_from'] ?? null, fn ($query, $date) => $query->whereHas('component', fn ($component) => $component->whereDate('due_date', '>=', $date)))
             ->when($filters['due_to'] ?? null, fn ($query, $date) => $query->whereHas('component', fn ($component) => $component->whereDate('due_date', '<=', $date)));
 
-        $summary = [
-            'total' => (clone $baseQuery)->count(),
-            'due' => (clone $baseQuery)->where('status', 'open')->count(),
-            'partial' => (clone $baseQuery)->where('status', 'partial')->count(),
-            'paid' => (clone $baseQuery)->where('status', 'paid')->count(),
-            'overdue' => (clone $baseQuery)
-                ->whereIn('status', ['open', 'partial'])
-                ->whereHas('component', fn ($component) => $component->whereDate('due_date', '<', today()))
-                ->count(),
-        ];
-
-        $query = (clone $baseQuery)
-            ->with(['student.branch', 'component.structure.academicYear', 'component.academicYear', 'allocations']);
-
-        if (($filters['status'] ?? null) === 'overdue') {
-            $query->whereIn('status', ['open', 'partial'])->whereHas('component', fn ($c) => $c->whereDate('due_date', '<', today()));
-        } elseif (in_array($filters['status'] ?? null, ['open', 'partial', 'paid'], true)) {
-            $query->where('status', $filters['status']);
-        }
+        $page = $ledger->page($baseQuery, $filters['status'] ?? null, trim($filters['q'] ?? ''));
 
         return view('fees.assignments', [
-            'assignments' => $query
-                ->leftJoin('fee_components as assignment_components', 'student_fee_assignments.fee_component_id', '=', 'assignment_components.id')
-                ->select('student_fee_assignments.*')
-                ->orderByRaw('CASE WHEN assignment_components.due_date IS NULL THEN 1 ELSE 0 END')
-                ->orderBy('assignment_components.due_date')
-                ->orderBy('student_fee_assignments.id')
-                ->paginate(25)
-                ->withQueryString(),
+            'installments' => $page['rows'],
             'filters' => $filters,
-            'summary' => $summary,
+            'summary' => $page['summary'],
+            'amounts' => $page['amounts'],
             'students' => Student::query()->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
                 ->when(! $branchId && $accessibleBranches !== null, fn ($q) => $q->whereIn('branch_id', $accessibleBranches))
                 ->orderBy('first_name')->get(),

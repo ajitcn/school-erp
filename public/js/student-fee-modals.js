@@ -100,6 +100,7 @@
             modal.off('.feeModal');
             initializeFeeSetup();
             initializeFeeCollection();
+            initializeBill();
             bindModalSubmission();
             bindFeeAssignmentEdits();
         }
@@ -504,6 +505,14 @@
                     select.trigger('change');
                     added++;
                 });
+                const cards = items.find('[data-fee-item]');
+                if (cards.find('[data-fee-plan-select]').toArray().some(plan => plan.value)) {
+                    cards.each(function () {
+                        if (!this.querySelector('[data-fee-plan-select]').value) {
+                            jQuery(this).find('[data-remove-fee-card]').trigger('click');
+                        }
+                    });
+                }
                 updateFeeCards();
                 message.text(added + ' fee(s) added. ' + skipped + ' already assigned, selected, or unavailable.');
             });
@@ -599,7 +608,7 @@
             var balanceLabel = modal.find('[data-collect-balance-label]');
             var allocationScope = modal.find('[data-collect-scope]');
             var selectAllButton = modal.find('[data-collect-select-all]');
-            var submitButton = modal.find('[data-collect-fee-form] [type="submit"]');
+            var submitButton = modal.find('[data-collect-fee-form] [type="submit"], [form="student-collect-dues"][type="submit"]');
             var yearName = balanceLabel.text().split('·').pop().trim();
             if (!dueItems.length || !methodSelect.length) return;
 
@@ -714,6 +723,16 @@
                 updateCollectionTotals();
             });
             dueRows.find('[data-collect-paid-input]').on('input.feeModal', updateCollectionTotals);
+            modal.on('click.feeModal', '[data-select-bill-installment]', function () {
+                const id = this.dataset.selectBillInstallment;
+                dueRows.each(function () {
+                    if (this.dataset.billInstallmentId === id) {
+                        this.querySelector('[data-collect-due-item]').checked = true;
+                        this.querySelector('[data-collect-paid-input]').value = this.dataset.balance;
+                    }
+                });
+                updateCollectionTotals();
+            });
             selectAllButton.on('click.feeModal', function () {
                 var shouldSelectAll = dueItems.filter(':checked').length !== dueItems.length;
                 dueRows.each(function () {
@@ -729,21 +748,173 @@
                 updateCollectionTotals();
             });
 
+            dueItems.filter(':checked').trigger('change.feeModal');
             renderMethodAmounts();
             updateCollectionTotals();
+        }
+
+        function initializeBill() {
+            const form = modal.find('[data-new-fee-bill]').get(0);
+            if (!form) return;
+
+            const items = form.querySelector('[data-bill-items]');
+            const schedule = form.querySelector('[data-bill-schedule]');
+            const installments = form.querySelector('[data-bill-installments]');
+            const received = form.elements.paid_amount;
+            const methods = form.querySelector('#bill-methods');
+            const tenders = form.querySelector('[data-bill-tenders]');
+            const submit = form.querySelector('[type="submit"]');
+            const message = form.querySelector('[data-bill-message]');
+            let nextItem = 0;
+            let nextInstallment = 0;
+            const money = value => Math.round(Number(value) * 100);
+            const decimal = cents => (cents / 100).toFixed(2);
+
+            function addItem(planId = '') {
+                const row = modal.find('[data-bill-item-template]').get(0).content.firstElementChild.cloneNode(true);
+                const plan = row.querySelector('[data-bill-plan]');
+                const amount = row.querySelector('[data-bill-item-amount]');
+                const index = nextItem++;
+                plan.name = 'items[' + index + '][fee_structure_id]';
+                amount.name = 'items[' + index + '][amount]';
+                plan.value = planId;
+                amount.value = plan.selectedOptions[0]?.dataset.amount || '';
+                items.append(row);
+                window.initBtSelect?.(row);
+            }
+
+            function addInstallment() {
+                const row = modal.find('[data-bill-installment-template]').get(0).content.firstElementChild.cloneNode(true);
+                const date = row.querySelector('[data-bill-date]');
+                const index = nextInstallment++;
+                date.name = 'installments[' + index + '][due_date]';
+                row.querySelector('[data-bill-installment-amount]').name = 'installments[' + index + '][amount]';
+                installments.append(row);
+                jQuery(date).datepicker({ format: 'dd/mm/yyyy', autoclose: true, todayHighlight: true, forceParse: false });
+            }
+
+            function updateBill() {
+                const plans = Array.from(items.querySelectorAll('[data-bill-plan]'), field => field.value);
+                const amounts = Array.from(items.querySelectorAll('[data-bill-item-amount]'), field => money(field.value));
+                const total = amounts.reduce((sum, amount) => sum + amount, 0);
+                const paid = money(received.value);
+                const balance = total - paid;
+                form.querySelector('[data-bill-total]').textContent = decimal(total);
+                form.querySelector('[data-bill-received-total]').textContent = decimal(paid);
+                form.querySelector('[data-bill-balance]').textContent = decimal(Math.max(0, balance));
+                schedule.hidden = schedule.disabled = balance <= 0;
+                methods.disabled = paid <= 0;
+                form.elements.payment_reference.disabled = paid <= 0;
+                jQuery(methods).data('selectpicker')?.checkDisabled?.();
+                tenders.querySelectorAll('input').forEach(input => { input.disabled = paid <= 0; });
+                if (balance > 0 && !installments.firstElementChild) addInstallment();
+                const scheduleAmounts = Array.from(installments.querySelectorAll('[data-bill-installment-amount]'));
+                if (scheduleAmounts.length === 1 && !scheduleAmounts[0].dataset.edited && balance > 0) {
+                    scheduleAmounts[0].value = decimal(balance);
+                }
+                const scheduled = scheduleAmounts.reduce((sum, input) => sum + money(input.value), 0);
+                const split = Array.from(tenders.querySelectorAll('input'));
+                const splitTotal = split.reduce((sum, input) => sum + money(input.value), 0);
+                const uniquePlans = new Set(plans).size === plans.length;
+                const ready = plans.length && plans.every(Boolean) && uniquePlans && amounts.every(amount => amount > 0)
+                    && paid >= 0 && balance >= 0 && received.value !== ''
+                    && (paid === 0 || (methods.selectedOptions.length > 0 && (!split.length || splitTotal === paid)))
+                    && (balance === 0 || scheduled === balance);
+                submit.textContent = paid > 0 ? 'Save bill and issue receipt' : 'Save bill';
+                submit.disabled = !ready;
+                message.textContent = !uniquePlans ? 'Each fee plan can appear only once.'
+                    : balance < 0 ? 'Amount received cannot exceed the bill total.'
+                    : balance > 0 && scheduled !== balance ? 'Installments must total ₹' + decimal(balance) + '.'
+                    : paid > 0 && split.length && splitTotal !== paid ? 'Payment methods must total ₹' + decimal(paid) + '.' : '';
+            }
+
+            jQuery(form).on('change.feeModal', '#bill-methods', function () {
+                const previous = new Map(Array.from(tenders.querySelectorAll('input'), input => [input.name, input.value]));
+                tenders.replaceChildren();
+                if (methods.selectedOptions.length > 1) {
+                    for (const option of methods.selectedOptions) {
+                        const label = document.createElement('label');
+                        label.className = 'form-group col-md-4';
+                        label.textContent = option.textContent.trim() + ' (₹)';
+                        const input = document.createElement('input');
+                        input.className = 'form-control';
+                        input.type = 'number';
+                        input.min = '0.01';
+                        input.step = '0.01';
+                        input.required = true;
+                        input.name = 'method_amounts[' + option.value + ']';
+                        input.value = previous.get(input.name) || '';
+                        label.append(input);
+                        tenders.append(label);
+                    }
+                }
+                updateBill();
+            });
+            jQuery(form).on('change.feeModal', '[data-bill-plan]', function () {
+                this.closest('[data-bill-item]').querySelector('[data-bill-item-amount]').value = this.selectedOptions[0]?.dataset.amount || '';
+                updateBill();
+            });
+            jQuery(form).on('input.feeModal', 'input', function () {
+                if (this.matches('[data-bill-installment-amount]')) this.dataset.edited = '1';
+                updateBill();
+            });
+            function removeBillRow(row) {
+                const select = jQuery(row).find('select');
+                if (select.data('selectpicker')) select.selectpicker('destroy');
+                jQuery(row).find('.js-datepicker').datepicker('destroy');
+                row.remove();
+            }
+
+            jQuery(form).on('click.feeModal', '[data-bill-remove]', function () {
+                removeBillRow(this.closest('[data-bill-item], [data-bill-installment]'));
+                updateBill();
+            });
+            form.querySelector('[data-bill-add-item]').addEventListener('click', () => { addItem(); updateBill(); });
+            form.querySelector('[data-bill-add-installment]').addEventListener('click', () => { addInstallment(); updateBill(); });
+            form.querySelector('[data-bill-add-package]')?.addEventListener('click', function () {
+                const selected = form.querySelector('[data-bill-package]').selectedOptions[0];
+                const status = form.querySelector('[data-bill-package-message]');
+                if (!selected?.value) {
+                    status.textContent = 'Choose a package first.';
+                    return;
+                }
+                const available = new Set(Array.from(modal.find('[data-bill-item-template]').get(0).content.querySelectorAll('option'), option => option.value));
+                const existingPlans = Array.from(items.querySelectorAll('[data-bill-plan]'));
+                const picked = new Set(existingPlans.map(plan => plan.value).filter(Boolean));
+                const ids = JSON.parse(selected.dataset.plans).map(String);
+                let added = 0;
+                for (const id of ids) {
+                    if (!available.has(id) || picked.has(id)) continue;
+                    // Set the plan and its amount before Bootstrap Select builds the picker.
+                    addItem(id);
+                    picked.add(id);
+                    added++;
+                }
+                if (picked.size > 0) {
+                    existingPlans.forEach(plan => {
+                        if (!plan.value) removeBillRow(plan.closest('[data-bill-item]'));
+                    });
+                }
+                status.textContent = added + ' added. ' + (ids.length - added) + ' already selected or unavailable.';
+                updateBill();
+            });
+            addItem();
+            updateBill();
         }
 
         function bindModalSubmission() {
             modal.on('submit.feeModal', '[data-fee-modal-form]', async function (event) {
                 event.preventDefault();
                 var form = event.currentTarget;
-                var submitButton = form.querySelector('[type="submit"]') || modal.find('[data-modal-save-fee]').get(0);
+                var submitButton = form.querySelector('[type="submit"]')
+                    || (form.id && modal.find('button[form="' + form.id + '"][type="submit"]').get(0))
+                    || modal.find('[data-modal-save-fee]').get(0);
                 var errorBox = form.querySelector('[data-modal-errors]');
                 errorBox.classList.add('d-none');
                 errorBox.textContent = '';
 
                 var formData = new FormData(form);
-                form.querySelectorAll('.js-datepicker[name]:not(:disabled)').forEach(function (input) {
+                form.querySelectorAll('.js-datepicker[name]:enabled').forEach(function (input) {
                     var match = input.value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
                     if (match) formData.set(input.name, match[3] + '-' + match[2] + '-' + match[1]);
                 });
@@ -760,7 +931,7 @@
                         var messages = result.errors ? Object.values(result.errors).flat() : [result.message || 'Please check the submitted details.'];
                         throw new Error(messages.join(' '));
                     }
-                    if (result.receipt_url && form.matches('[data-collect-fee-form]')) {
+                    if (result.receipt_url && form.matches('[data-collect-fee-form], [data-new-fee-bill]')) {
                         showCollectionSuccess(result);
                         return;
                     }

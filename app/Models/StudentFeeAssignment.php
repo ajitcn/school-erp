@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class StudentFeeAssignment extends Model
 {
@@ -26,6 +27,12 @@ class StudentFeeAssignment extends Model
     public function allocations()
     {
         return $this->hasMany(PaymentAllocation::class);
+    }
+
+    /** Identify an assignment used to account for a bill installment. */
+    public function billLink(): HasOne
+    {
+        return $this->hasOne(FeeBillAssignmentLink::class);
     }
 
     public function totalDue(): float

@@ -241,12 +241,20 @@ class PortalController extends Controller
 
         $payment->load([
             'student.branch',
+            'branch',
+            'student.enrollments' => fn ($query) => $query
+                ->where('branch_id', $payment->branch_id)
+                ->where('academic_year_id', $payment->academic_year_id)
+                ->with(['schoolClass', 'section', 'course', 'semester'])->latest('id'),
             'academicYear',
             'receipt',
             'paymentTenders',
             'allocations.studentFeeAssignment.component.structure',
             'allocations.studentFeeAssignment.component.academicYear',
         ]);
+        if (\Illuminate\Support\Facades\Schema::hasTable('fee_bill_assignment_links')) {
+            $payment->load('allocations.studentFeeAssignment.billLink.item.bill.installments');
+        }
 
         $data = [
             'payment' => $payment,

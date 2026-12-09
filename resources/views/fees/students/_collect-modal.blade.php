@@ -1,23 +1,11 @@
 @php
-    $defaultYearId = $assignments->firstWhere('component.academic_year_id', $enrollment?->academic_year_id)?->component?->academic_year_id
-        ?? $assignments->firstWhere('component.structure.academic_year_id', $enrollment?->academic_year_id)?->component?->structure?->academic_year_id
-        ?? $assignments->first()?->component?->academic_year_id
-        ?? $assignments->first()?->component?->structure?->academic_year_id;
-    $defaultYear = $assignments->first(fn ($assignment) => (int) ($assignment->component?->academic_year_id ?? $assignment->component?->structure?->academic_year_id) === (int) $defaultYearId)?->component?->academicYear
+    $defaultYear = $assignments->first()?->component?->academicYear
         ?? $assignments->first()?->component?->structure?->academicYear;
-    $defaultBalance = $assignments
-        ->filter(fn ($assignment) => (int) ($assignment->component?->academic_year_id ?? $assignment->component?->structure?->academic_year_id) === (int) $defaultYearId)
-        ->sum('balance_due');
+    $defaultBalance = $assignments->sum('balance_due');
 @endphp
 
-<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
+<div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable collect-fee-dialog" role="document">
     <div class="modal-content">
-        <form method="post" action="{{ route('payments.store') }}" data-fee-modal-form data-collect-fee-form>
-            @csrf
-            <input type="hidden" name="student_id" value="{{ $student->id }}">
-            <input type="hidden" name="academic_year_id" value="{{ $defaultYearId }}" data-collect-year>
-            <input type="hidden" name="collect_selected_items" value="1">
-
             <div class="modal-header">
                 <div>
                     <h2 id="student-fee-modal-title" class="modal-title h5">Collect fee</h2>
@@ -27,10 +15,36 @@
             </div>
 
             <div class="modal-body">
+                @if ($billing && $billing['availablePlans']->isNotEmpty())
+                    @include('fees.students._bill-form', ['plans' => $billing['availablePlans'], 'packages' => $billing['packages']])
+                @endif
+
+                @if ($dueGroups->count() > 1)
+                    <nav class="mb-3" aria-label="Outstanding fees by campus and academic year">
+                        @foreach ($dueGroups as $group => $yearAssignments)
+                            @php
+                                [$dueBranchId, $dueYearId] = explode(':', $group);
+                                $component = $yearAssignments->first()->component;
+                                $yearLabel = $component?->academicYear?->name ?? $component?->structure?->academicYear?->name ?? 'Unspecified year';
+                            @endphp
+                            <button type="button" class="btn btn-sm {{ $group === $dueGroup ? 'btn-primary' : 'btn-outline-secondary' }}" data-open-fee-modal="{{ route('students.fees.collect-modal', ['student' => $student, 'due_branch' => $dueBranchId, 'due_year' => $dueYearId]) }}" aria-pressed="{{ $group === $dueGroup ? 'true' : 'false' }}">
+                                @if ((int) $dueBranchId !== (int) $student->branch_id)
+                                    {{ $component?->structure?->branch?->name }} ·
+                                @endif
+                                {{ $yearLabel }} · ₹{{ number_format($yearAssignments->sum('balance_due'), 2) }}
+                            </button>
+                        @endforeach
+                    </nav>
+                @endif
+                <form id="student-collect-dues" method="post" action="{{ route('payments.store') }}" data-fee-modal-form data-collect-fee-form>
+                    @csrf
+                    <input type="hidden" name="student_id" value="{{ $student->id }}">
+                    <input type="hidden" name="academic_year_id" value="{{ $yearId ?: '' }}" data-collect-year>
+                    <input type="hidden" name="collect_selected_items" value="1">
                 <div class="alert alert-danger d-none" role="alert" data-modal-errors></div>
 
                 @if($assignments->isEmpty())
-                    <div class="alert alert-info mb-0">There are no unpaid fees set up for this student. Add a fee before collecting payment.</div>
+                    <p class="text-muted mb-0">No outstanding fees for this student.</p>
                 @else
                     <section class="fee-collection-summary" aria-live="polite" aria-label="Outstanding fee balance">
                         <span class="fee-collection-summary-icon" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span>
@@ -68,14 +82,18 @@
                                         $dueDate = $assignment->component?->due_date;
                                         $feeName = $assignment->component?->structure?->name ?? 'Fee';
                                         $installmentName = $assignment->component?->name ?? 'Installment';
+                                        $billInstallment = $assignment->relationLoaded('billLink') ? $assignment->billLink?->installment : null;
                                     @endphp
-                                    <tr class="fee-due-table-row" data-collect-due-row data-balance="{{ number_format($assignment->balance_due, 2, '.', '') }}">
+                                    <tr class="fee-due-table-row" data-collect-due-row data-balance="{{ number_format($assignment->balance_due, 2, '.', '') }}" @if($billInstallment) data-bill-installment-id="{{ $billInstallment->id }}" @endif>
                                         <td>
-                                            <input id="collect_assignment_{{ $assignment->id }}" type="checkbox" name="student_fee_assignment_ids[]" value="{{ $assignment->id }}" data-collect-due-item aria-label="Select {{ $feeName }} · {{ $installmentName }}">
+                                            <input id="collect_assignment_{{ $assignment->id }}" type="checkbox" name="student_fee_assignment_ids[]" value="{{ $assignment->id }}" @checked($billInstallment && (int) $billInstallment->id === $selectedInstallment) data-collect-due-item aria-label="Select {{ $feeName }} · {{ $installmentName }}">
                                         </td>
                                         <td>
                                             <strong>{{ $feeName }}</strong>
                                             <small class="d-block text-muted">{{ $installmentName }}</small>
+                                            @if ($billInstallment)
+                                                <button type="button" class="btn btn-link btn-sm p-0" data-select-bill-installment="{{ $billInstallment->id }}">Select bill installment {{ $billInstallment->installment_number }}</button>
+                                            @endif
                                         </td>
                                         <td class="text-right text-nowrap">₹{{ number_format($assignment->balance_due, 2) }}</td>
                                         <td class="text-nowrap">{{ $dueDate ? $dueDate->format('d M Y') : 'Not set' }}</td>
@@ -120,15 +138,15 @@
                         </section>
                     </div>
                 @endif
+                </form>
             </div>
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Cancel</button>
                 @if($assignments->isNotEmpty())
-                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-receipt mr-1" aria-hidden="true"></i>Collect and issue receipt</button>
+                    <button type="submit" form="student-collect-dues" class="btn btn-primary"><i class="fa-solid fa-receipt mr-1" aria-hidden="true"></i>Collect selected dues</button>
                 @endif
             </div>
-        </form>
     </div>
 </div>
 

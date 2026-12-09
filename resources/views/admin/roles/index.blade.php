@@ -56,6 +56,8 @@
                 <fieldset class="role-permission-fieldset">
                     <legend>Permissions</legend>
                     <p class="text-muted">Select permissions one by one. You can update them later.</p>
+                    <label class="sr-only" for="new_permission_search">Search permissions</label>
+                    <input id="new_permission_search" type="search" class="form-control role-permission-search" placeholder="Search permissions" data-permission-search>
 
                     @if ($permissionGroups->isNotEmpty())
                         <div class="role-permission-grid">
@@ -138,11 +140,16 @@
                                 <div class="role-built-in-summary">
                                     <strong>{{ $displayPermissions->count() }} {{ $isAccessProtected ? 'effective' : 'assigned' }} permissions</strong>
                                     @if ($displayPermissions->isNotEmpty())
-                                        <div class="role-permission-badges" aria-label="Assigned permissions">
-                                            @foreach ($displayPermissions->sortBy('name') as $permission)
-                                                <span class="role-permission-badge" title="{{ $permission->name }}">
-                                                    {{ $permission->label }}
-                                                </span>
+                                        <div class="role-assigned-groups" aria-label="Assigned permissions">
+                                            @foreach ($displayPermissions->sortBy('name')->groupBy(fn ($permission) => \Illuminate\Support\Str::headline(\Illuminate\Support\Str::before($permission->name, '.'))) as $group => $groupPermissions)
+                                                <section class="role-assigned-group">
+                                                    <h3>{{ $group }} <span>{{ $groupPermissions->count() }}</span></h3>
+                                                    <div class="role-permission-badges">
+                                                        @foreach ($groupPermissions as $permission)
+                                                            <span class="role-permission-badge" title="{{ $permission->name }}">{{ $permission->label }}</span>
+                                                        @endforeach
+                                                    </div>
+                                                </section>
                                             @endforeach
                                         </div>
                                     @else
@@ -179,6 +186,8 @@
 
                             <fieldset class="role-permission-fieldset">
                                 <legend>Choose permissions</legend>
+                                <label class="sr-only" for="role_permission_search_{{ $role->id }}">Search permissions for {{ $role->label }}</label>
+                                <input id="role_permission_search_{{ $role->id }}" type="search" class="form-control role-permission-search" placeholder="Search permissions" data-permission-search>
                                 <div class="role-permission-grid">
                                     @foreach ($permissionGroups as $group => $groupPermissions)
                                         <section class="role-permission-group" aria-label="{{ $group }} permissions for {{ $role->label }}">
@@ -220,4 +229,20 @@
             @endforelse
         </section>
     </div>
+    <script>
+        document.querySelectorAll('[data-permission-search]').forEach(function (search) {
+            search.addEventListener('input', function () {
+                const term = search.value.trim().toLowerCase();
+                search.closest('fieldset').querySelectorAll('.role-permission-group').forEach(function (group) {
+                    let visible = 0;
+                    group.querySelectorAll('.role-permission-option').forEach(function (option) {
+                        const matches = option.textContent.toLowerCase().includes(term) || group.querySelector('h3, h4').textContent.toLowerCase().includes(term);
+                        option.hidden = !matches;
+                        if (matches) visible++;
+                    });
+                    group.hidden = visible === 0;
+                });
+            });
+        });
+    </script>
 @endsection

@@ -164,7 +164,10 @@
                 @endif
 
                 @if (auth()->user()->hasPermission('payments.view') || auth()->user()->hasPermission('payments.collect'))
-                    <x-admin.menu-item href="{{ route('payments.create') }}" label="Collect payment" icon="P" :active="request()->routeIs('payments.*')" />
+                    <x-admin.menu-item href="{{ route('payments.create') }}" label="Collect payment" icon="P" :active="request()->routeIs('payments.create')" />
+                    @if (auth()->user()->hasPermission('payments.view'))
+                        <x-admin.menu-item href="{{ route('payments.receipts.index') }}" label="Paid receipts" icon="R" :active="request()->routeIs('payments.receipts.*') || request()->routeIs('payments.receipt')" />
+                    @endif
                     <x-admin.menu-item href="{{ route('reconciliation.index') }}" label="Reconciliation" icon="C" :active="request()->routeIs('reconciliation.*')" />
                 @endif
 

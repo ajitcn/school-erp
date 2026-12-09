@@ -3,7 +3,7 @@
 @section('content')
     <x-admin.page-header
         title="Fee Installments List"
-        description="Track student charges, payments received, balances, and due dates."
+        description="Track scheduled installments, amounts paid, and remaining balances."
     >
         <x-slot:actions>
             <a class="btn btn-outline-primary" href="{{ route('fees.structures.index') }}">
@@ -13,16 +13,11 @@
         </x-slot:actions>
     </x-admin.page-header>
 
-    <section class="fee-assignment-summary" aria-label="Installment summary">
-        <x-admin.stat-card label="Installments" :value="number_format($summary['total'])" tone="primary" icon="fa-list-check" />
-        <x-admin.stat-card label="Due" :value="number_format($summary['due'])" tone="warning" icon="fa-hourglass-half" />
-        <x-admin.stat-card label="Part paid" :value="number_format($summary['partial'])" tone="info" icon="fa-coins" />
-        <x-admin.stat-card label="Paid" :value="number_format($summary['paid'])" tone="success" icon="fa-circle-check" />
-        <x-admin.stat-card label="Overdue" :value="number_format($summary['overdue'])" tone="danger" icon="fa-triangle-exclamation" />
-    </section>
-
     <div class="admin-card fee-assignment-filter-card">
         <form method="get" action="{{ route('fees.assignments.index') }}" class="form-row align-items-end js-filter-form" aria-label="Fee installment filters">
+            @if (filled($filters['q'] ?? null))
+                <input type="hidden" name="q" value="{{ $filters['q'] }}">
+            @endif
             @if (! auth()->user()->currentBranchId())
                 <div class="form-group col-md-6 col-xl-3">
                     <label for="assignment-branch">Branch</label>
@@ -36,18 +31,6 @@
                     </select>
                 </div>
             @endif
-
-            <div class="form-group col-md-6 col-xl-3">
-                <label for="assignment-student">Student</label>
-                <select id="assignment-student" name="student_id" class="form-control">
-                    <option value="">All students</option>
-                    @foreach ($students as $student)
-                        <option value="{{ $student->id }}" @selected(($filters['student_id'] ?? null) == $student->id)>
-                            {{ $student->first_name }} {{ $student->last_name }} · {{ $student->student_id }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
 
             <div class="form-group col-md-6 col-xl-3">
                 <label for="assignment-year">Academic year</label>
@@ -104,42 +87,80 @@
                     <i class="fa-solid fa-filter mr-1" aria-hidden="true"></i>
                     Apply filters
                 </button>
-                <a class="btn btn-outline-secondary" href="{{ route('fees.assignments.index') }}">Clear</a>
+                <a class="btn btn-outline-secondary" href="{{ route('fees.assignments.index', \Illuminate\Support\Arr::only($filters, ['q'])) }}">Clear filters</a>
             </div>
         </form>
     </div>
 
+    <section class="fee-assignment-summary installment-summary" aria-label="Installment counts">
+        <x-admin.stat-card label="Installments" :value="number_format($summary['total'])" tone="primary" icon="fa-list-check" />
+        <x-admin.stat-card label="Due" :value="number_format($summary['due'])" tone="warning" icon="fa-hourglass-half" />
+        <x-admin.stat-card label="Part paid" :value="number_format($summary['partial'])" tone="info" icon="fa-coins" />
+        <x-admin.stat-card label="Paid" :value="number_format($summary['paid'])" tone="success" icon="fa-circle-check" />
+        <x-admin.stat-card label="Overdue" :value="number_format($summary['overdue'])" tone="danger" icon="fa-triangle-exclamation" />
+    </section>
+
+    <section class="fee-assignment-summary installment-summary installment-amounts" aria-label="Installment amounts">
+        <x-admin.stat-card label="Total billed" :value="'₹'.number_format($amounts['billed'], 2)" tone="primary" icon="fa-file-invoice" />
+        <x-admin.stat-card label="Unpaid due" :value="'₹'.number_format($amounts['due'], 2)" tone="warning" icon="fa-hourglass-half" />
+        <x-admin.stat-card label="Part-paid balance" :value="'₹'.number_format($amounts['partial'], 2)" tone="info" icon="fa-coins" />
+        <x-admin.stat-card label="Total collected" :value="'₹'.number_format($amounts['collected'], 2)" tone="success" icon="fa-circle-check" />
+        <x-admin.stat-card label="Overdue balance" :value="'₹'.number_format($amounts['overdue'], 2)" tone="danger" icon="fa-triangle-exclamation" />
+    </section>
+
     <section class="admin-card fee-assignment-ledger" aria-labelledby="fee-assignment-ledger-title">
-        <div class="fee-assignment-ledger-heading">
+        <div class="fee-assignment-ledger-heading installment-ledger-heading">
             <div>
                 <h3 id="fee-assignment-ledger-title">Installment ledger</h3>
-                <p>Showing {{ $assignments->firstItem() ?? 0 }}–{{ $assignments->lastItem() ?? 0 }} of {{ number_format($assignments->total()) }} installments</p>
+                <p>Showing {{ $installments->firstItem() ?? 0 }}–{{ $installments->lastItem() ?? 0 }} of {{ number_format($installments->total()) }} entries</p>
             </div>
+        <form method="get" action="{{ route('fees.assignments.index') }}" class="receipt-search-form installment-search-form" role="search" aria-label="Search fee installments">
+            @foreach (\Illuminate\Support\Arr::except($filters, ['q', 'student_id']) as $field => $value)
+                @if (filled($value))
+                    <input type="hidden" name="{{ $field }}" value="{{ $value }}">
+                @endif
+            @endforeach
+            <label for="assignment-search" class="sr-only">Search by bill, student, or mobile</label>
+            <div class="receipt-search-controls">
+                <input type="search" id="assignment-search" name="q" class="form-control" value="{{ $filters['q'] ?? '' }}"
+                    placeholder="Bill reference, student name, ID, or mobile" maxlength="120" autocomplete="off">
+                    <button type="submit" class="btn btn-primary receipt-search-button"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
+                    @if (filled($filters['q'] ?? null))
+                        <a class="btn btn-outline-secondary" href="{{ route('fees.assignments.index', \Illuminate\Support\Arr::except($filters, ['q', 'student_id'])) }}">Clear search</a>
+                    @endif
+            </div>
+        </form>
         </div>
 
-        <x-admin.table class="fee-assignment-table">
+        <x-admin.table class="fee-assignment-table installment-ledger-table">
             <thead>
                 <tr>
                     <th scope="col">Student</th>
-                    <th scope="col">Fee plan / year</th>
+                    <th scope="col">Bill / academic year</th>
                     <th scope="col">Installment</th>
-                    <th scope="col">Due date</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Paid</th>
-                    <th scope="col">Balance</th>
+                    <th scope="col" class="text-right">Amount</th>
+                    <th scope="col" class="text-right">Paid</th>
+                    <th scope="col" class="text-right">Balance</th>
                     <th scope="col">Status</th>
                     <th scope="col" class="text-right">Actions</th>
                 </tr>
             </thead>
             <tbody>
-                @forelse ($assignments as $assignment)
+                @forelse ($installments as $installment)
                     @php
-                        $balance = $assignment->balanceDue();
-                        $paid = $assignment->totalDue() - $balance;
-                        $dueDate = $assignment->component?->due_date;
-                        $overdue = $balance > 0 && $dueDate && $dueDate->toDateString() < today()->toDateString();
+                        $assignment = $installment->assignment;
+                        $balance = (float) $installment->balance;
+                        $paid = (float) $installment->paid;
+                        $dueDate = $installment->due_date ? \Carbon\Carbon::parse($installment->due_date) : null;
                         $academicYearId = $assignment->component?->academic_year_id
                             ?? $assignment->component?->structure?->academic_year_id;
+                        $yearName = $assignment->component?->academicYear?->name ?? $assignment->component?->structure?->academicYear?->name;
+                        [$statusLabel, $statusTone] = match ($installment->payment_status) {
+                            'paid' => ['Paid', 'success'],
+                            'partial' => ['Part paid', 'warning'],
+                            'overdue' => ['Overdue', 'danger'],
+                            default => ['Due', 'slate'],
+                        };
                     @endphp
                     <tr>
                         <td>
@@ -151,48 +172,56 @@
                             </span>
                         </td>
                         <td>
-                            <span class="fee-ledger-primary">{{ $assignment->component?->structure?->name ?? 'Fee plan' }}</span>
+                            <span class="fee-ledger-primary text-break">{{ $installment->bill_reference ?? $assignment->component?->structure?->name ?? 'Fee plan' }}</span>
                             <span class="fee-ledger-meta">
-                                {{ $assignment->component?->academicYear?->name ?? $assignment->component?->structure?->academicYear?->name ?? '—' }}
+                                {{ $yearName ?? '—' }}
+                                @if (! $installment->bill_reference) · Legacy fee @endif
                             </span>
                         </td>
                         <td>
                             <span class="fee-ledger-primary">
-                                {{ $assignment->component?->installment_number ? 'Installment '.$assignment->component->installment_number : 'Full payment' }}
+                                Installment {{ $installment->bill_installment_number ?? $assignment->component?->installment_number }}
                             </span>
-                            <span class="fee-ledger-meta">{{ $assignment->component?->name }}</span>
-                        </td>
-                        <td class="fee-ledger-due-date">
-                            {{ $dueDate?->format('d M Y') ?? '—' }}
-                            @if ($overdue)
-                                <span class="fee-ledger-overdue-label">Overdue</span>
+                            @if (! $installment->bill_reference)
+                                <span class="fee-ledger-meta">{{ $assignment->component?->name }}</span>
                             @endif
+                            <span class="fee-ledger-meta">Due {{ $dueDate?->format('d M Y') ?? 'date not set' }}</span>
                         </td>
-                        <td>₹{{ number_format($assignment->totalDue(), 2) }}</td>
-                        <td>₹{{ number_format($paid, 2) }}</td>
-                        <td class="fee-ledger-balance">₹{{ number_format($balance, 2) }}</td>
+                        <td class="text-right text-nowrap">₹{{ number_format($installment->amount, 2) }}</td>
+                        <td class="text-right text-nowrap">₹{{ number_format($paid, 2) }}</td>
+                        <td class="fee-ledger-balance text-right">₹{{ number_format($balance, 2) }}</td>
                         <td>
-                            <x-admin.badge :tone="$balance <= 0 ? 'success' : ($overdue ? 'danger' : ($paid > 0 ? 'warning' : 'slate'))">
-                                {{ $balance <= 0 ? 'Paid' : ($overdue ? 'Overdue' : ($paid > 0 ? 'Part paid' : 'Due')) }}
-                            </x-admin.badge>
+                            <x-admin.badge :tone="$statusTone">{{ $statusLabel }}</x-admin.badge>
                         </td>
                         <td class="fee-ledger-actions text-right">
-                            @if ($balance > 0)
+                            @if (($balance > 0 && auth()->user()->hasPermission('payments.collect')) || ! $installment->bill_reference)
+                            <x-admin.dropdown label="Actions" :portal="true">
+                            @if ($balance > 0 && $installment->bill_installment_id && auth()->user()->hasPermission('payments.collect'))
+                                <button type="button" class="dropdown-item" data-open-fee-modal="{{ route('students.fees.collect-modal', ['student' => $assignment->student_id, 'due_year' => $academicYearId, 'due_branch' => $assignment->component?->structure?->branch_id, 'bill_installment' => $installment->bill_installment_id]) }}"><i class="fa-solid fa-wallet" aria-hidden="true"></i><span>Collect</span></button>
+                            @elseif ($balance > 0 && ! $installment->bill_reference && auth()->user()->hasPermission('payments.collect'))
                                 <a
-                                    class="btn btn-sm btn-primary"
+                                    class="dropdown-item"
                                     href="{{ route('payments.create', ['student_id' => $assignment->student_id, 'academic_year_id' => $academicYearId, 'student_fee_assignment_id' => $assignment->id]) }}"
                                 >
-                                    Collect
+                                    <i class="fa-solid fa-wallet" aria-hidden="true"></i><span>Collect</span>
                                 </a>
+                            @endif
+                            @if (! $installment->bill_reference)
+                                <a class="dropdown-item" href="{{ route('students.fees.create', $assignment->student) }}"><i class="fa-solid fa-gear" aria-hidden="true"></i><span>Manage</span></a>
+                                <button class="dropdown-item" type="button" data-toggle="modal" data-target="#adjust-installment-{{ $assignment->id }}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Adjust</span></button>
+                            @endif
+                            </x-admin.dropdown>
                             @else
                                 <span class="fee-ledger-settled">Settled</span>
                             @endif
-                            <a class="btn btn-sm btn-outline-secondary" href="{{ route('students.fees.create', $assignment->student) }}">Manage</a>
-                            <details class="fee-assignment-adjustment">
-                                <summary>Adjust</summary>
-                                <form method="post" action="{{ route('fees.assignments.update', $assignment) }}">
+                            @if (! $installment->bill_reference)
+                            <div class="modal fade" id="adjust-installment-{{ $assignment->id }}" tabindex="-1" role="dialog" aria-labelledby="adjust-title-{{ $assignment->id }}" aria-hidden="true">
+                                <div class="modal-dialog modal-dialog-centered" role="document">
+                                    <form class="modal-content text-left" method="post" action="{{ route('fees.assignments.update', $assignment) }}">
                                     @csrf
                                     @method('put')
+                                    <div class="modal-header"><h2 class="modal-title h5" id="adjust-title-{{ $assignment->id }}">Adjust installment</h2><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button></div>
+                                    <div class="modal-body">
                                     <label for="discount-{{ $assignment->id }}">Discount</label>
                                     <input
                                         id="discount-{{ $assignment->id }}"
@@ -214,18 +243,25 @@
                                         step="0.01"
                                         value="{{ $assignment->late_fee }}"
                                     >
-                                    <button class="btn btn-sm btn-outline-primary" type="submit">Save adjustment</button>
-                                </form>
-                            </details>
+                                    </div>
+                                    <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Save adjustment</button></div>
+                                    </form>
+                                </div>
+                            </div>
+                            @endif
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9">
+                        <td colspan="8">
                             <div class="empty-state">
                                 <span class="empty-state-mark"><i class="fa-solid fa-receipt" aria-hidden="true"></i></span>
                                 <h3>No installments found</h3>
-                                <p>Set up a fee plan from a student profile to start tracking installments here.</p>
+                                @if (collect($filters)->filter()->isNotEmpty())
+                                    <p>Try a different search or clear your filters.</p>
+                                @else
+                                    <p>Installments appear here after they are scheduled in Collect Fee.</p>
+                                @endif
                             </div>
                         </td>
                     </tr>
@@ -233,8 +269,9 @@
             </tbody>
         </x-admin.table>
 
-        @if ($assignments->hasPages())
-            <div class="fee-assignment-pagination"><x-admin.pagination :paginator="$assignments" /></div>
+        @if ($installments->hasPages())
+            <div class="fee-assignment-pagination"><x-admin.pagination :paginator="$installments" /></div>
         @endif
     </section>
+    @include('students.partials.fee-modals')
 @endsection

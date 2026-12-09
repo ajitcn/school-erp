@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="{{ asset('css/admin-shell.css?v=8') }}">
     <link rel="stylesheet" href="{{ asset('css/application-ui.css?v=95') }}">
     <link rel="stylesheet" href="{{ asset('css/portal.css?v=6') }}">
+    @stack('styles')
 </head>
 <body class="portal-body">
     @php

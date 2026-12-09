@@ -15,13 +15,73 @@ use App\Services\NotificationService;
 use App\Services\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 /**
  * Collects payments and manages receipts, refunds, and corrections.
  */
 class PaymentController extends Controller
 {
+    /** List issued receipts within the user's accessible tenant branches. */
+    public function receipts(Request $request): View
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('payments.view'), 403);
+        $accessibleBranches = $user->accessibleBranchIds();
+        $methods = [
+            'cash' => 'Cash', 'upi' => 'UPI', 'card' => 'Card',
+            'bank_transfer' => 'Bank transfer', 'online' => 'Online', 'multiple' => 'Multiple methods',
+        ];
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'branch_id' => ['nullable', 'integer', 'min:1'],
+            'academic_year_id' => ['nullable', 'integer', 'min:1'],
+            'payment_mode' => ['nullable', Rule::in(array_keys($methods))],
+            'from_date' => ['nullable', 'date_format:Y-m-d'],
+            'to_date' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from_date'), 'after_or_equal:from_date')],
+        ]);
+        $branchId = isset($filters['branch_id']) ? (int) $filters['branch_id'] : null;
+        abort_unless($branchId === null || $user->canAccessBranch($branchId), 403);
+        $search = trim($filters['q'] ?? '');
+        $matchingPayments = Payment::query()
+            ->whereHas('receipt', fn ($query) => $query->where('status', 'issued'))
+            ->when($accessibleBranches !== null, fn ($query) => $query->whereIn('branch_id', $accessibleBranches))
+            ->when($branchId, fn ($query, $branch) => $query->where('branch_id', $branch))
+            ->when($filters['academic_year_id'] ?? null, fn ($query, $year) => $query->where('academic_year_id', $year))
+            ->when($filters['from_date'] ?? null, fn ($query, $date) => $query->whereDate('paid_at', '>=', $date))
+            ->when($filters['to_date'] ?? null, fn ($query, $date) => $query->whereDate('paid_at', '<=', $date))
+            ->when($filters['payment_mode'] ?? null, fn ($query, $mode) => $query->where(fn ($matches) => $matches
+                ->where('payment_mode', $mode)
+                ->orWhereHas('paymentTenders', fn ($tender) => $tender->where('payment_mode', $mode))))
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+                $pattern = '%'.$search.'%';
+                $query->whereLike('transaction_reference', $pattern)
+                    ->orWhereHas('receipt', fn ($receipt) => $receipt->whereLike('receipt_number', $pattern))
+                    ->orWhereHas('student', fn ($student) => $student->whereLike('first_name', $pattern)
+                        ->orWhereLike('last_name', $pattern)->orWhereLike('student_id', $pattern)->orWhereLike('phone', $pattern));
+            }));
+
+        $amounts = (clone $matchingPayments)->toBase()
+            ->selectRaw('COALESCE(SUM(amount), 0) AS total, COALESCE(AVG(amount), 0) AS average')
+            ->selectRaw('COALESCE(SUM(CASE WHEN paid_at >= ? AND paid_at < ? THEN amount ELSE 0 END), 0) AS today', [
+                today(), today()->addDay(),
+            ])
+            ->first();
+        $payments = $matchingPayments->with(['student', 'receipt', 'branch', 'academicYear', 'paymentTenders'])
+            ->orderByDesc('paid_at')->orderByDesc('id')->paginate(25)->withQueryString();
+
+        $branches = Branch::query()
+            ->when($accessibleBranches !== null, fn ($query) => $query->whereIn('id', $accessibleBranches))
+            ->orderBy('name')->get(['id', 'name']);
+        $years = AcademicYear::query()->with('branch')
+            ->when($accessibleBranches !== null, fn ($query) => $query->whereIn('branch_id', $accessibleBranches))
+            ->orderByDesc('start_date')->orderBy('id')->get(['id', 'branch_id', 'name']);
+
+        return view('payments.receipts', compact('payments', 'amounts', 'search', 'filters', 'methods', 'branches', 'years'));
+    }
+
     public function create(Request $request)
     {
         $user = $request->user();
@@ -179,7 +239,8 @@ class PaymentController extends Controller
         $student = Student::query()->findOrFail($data['student_id']);
         abort_unless($request->user()->canAccessBranch($student->branch_id), 403);
         $enrollment = $student->enrollments()->where('status', 'active')->latest()->first();
-        $yearId = $data['academic_year_id'] ?? $enrollment?->academic_year_id;
+        $yearId = $data['academic_year_id'] ?? null;
+        $collectionBranchId = $student->branch_id;
         $selectedAssignmentIds = collect($data['student_fee_assignment_ids'] ?? [])
             ->map(fn ($id) => (int) $id)
             ->when(! empty($data['student_fee_assignment_id']), fn ($ids) => $ids->push((int) $data['student_fee_assignment_id']))
@@ -253,12 +314,6 @@ class PaymentController extends Controller
                 throw ValidationException::withMessages(['method_amounts' => 'Payment method amounts must add up to the total paid amount.']);
             }
         }
-        if ($yearId) {
-            if (! AcademicYear::query()->whereKey($yearId)->where('branch_id', $student->branch_id)->exists()) {
-                throw ValidationException::withMessages(['academic_year_id' => 'Choose an academic year from the student’s branch.']);
-            }
-        }
-
         if ($selectedAssignmentIds->isNotEmpty()) {
             $selectedAssignments = StudentFeeAssignment::query()
                 ->with('component.structure', 'component.academicYear')
@@ -272,22 +327,30 @@ class PaymentController extends Controller
                 ]);
             }
 
-            foreach ($selectedAssignments as $selectedAssignment) {
-                if ((int) $selectedAssignment->component?->structure?->branch_id !== (int) $student->branch_id) {
-                    abort(403);
-                }
+            $firstComponent = $selectedAssignments->first()->component;
+            $collectionBranchId = (int) $firstComponent?->structure?->branch_id;
+            $yearId ??= $firstComponent?->academic_year_id ?? $firstComponent?->structure?->academic_year_id;
+            abort_unless($collectionBranchId && $request->user()->canAccessBranch($collectionBranchId), 403);
 
+            foreach ($selectedAssignments as $selectedAssignment) {
                 $assignmentYearId = $selectedAssignment->component?->academic_year_id
                     ?? $selectedAssignment->component?->structure?->academic_year_id;
-                if ($yearId && (int) $assignmentYearId !== (int) $yearId) {
+                if ((int) $selectedAssignment->component?->structure?->branch_id !== $collectionBranchId
+                    || (int) $assignmentYearId !== (int) $yearId) {
                     throw ValidationException::withMessages([
-                        'student_fee_assignment_ids' => 'Choose due items from the selected academic year.',
+                        'student_fee_assignment_ids' => 'Choose due items from one campus and academic year.',
                     ]);
                 }
             }
+        } else {
+            $yearId ??= $enrollment?->academic_year_id;
         }
 
-        $payment = DB::transaction(function () use ($data, $student, $yearId, $request, $amountCents, $selectedAssignmentIds, $paidByAssignment, $paymentModes, $tenderAmounts) {
+        if ($yearId && ! AcademicYear::query()->whereKey($yearId)->where('branch_id', $collectionBranchId)->exists()) {
+            throw ValidationException::withMessages(['academic_year_id' => 'Choose an academic year from the campus that issued the fees.']);
+        }
+
+        $payment = DB::transaction(function () use ($data, $student, $collectionBranchId, $yearId, $request, $amountCents, $selectedAssignmentIds, $paidByAssignment, $paymentModes, $tenderAmounts) {
             $assignmentsQuery = StudentFeeAssignment::query()
                 ->with('component')
                 ->where('student_fee_assignments.student_id', $student->id);
@@ -343,7 +406,7 @@ class PaymentController extends Controller
 
             $payment = Payment::create([
                 'student_id' => $student->id,
-                'branch_id' => $student->branch_id,
+                'branch_id' => $collectionBranchId,
                 'academic_year_id' => $yearId,
                 'collected_by' => $request->user()->id,
                 'transaction_reference' => 'TXN-'.now()->format('YmdHis').'-'.str()->upper(str()->random(6)),
@@ -442,12 +505,20 @@ class PaymentController extends Controller
 
         $payment->load([
             'student.branch',
+            'branch',
+            'student.enrollments' => fn ($query) => $query
+                ->where('branch_id', $payment->branch_id)
+                ->where('academic_year_id', $payment->academic_year_id)
+                ->with(['schoolClass', 'section', 'course', 'semester'])->latest('id'),
             'academicYear',
             'receipt',
             'paymentTenders',
             'allocations.studentFeeAssignment.component.structure',
             'allocations.studentFeeAssignment.component.academicYear',
         ]);
+        if (\Illuminate\Support\Facades\Schema::hasTable('fee_bill_assignment_links')) {
+            $payment->load('allocations.studentFeeAssignment.billLink.item.bill.installments');
+        }
 
         $tenant = Tenant::query()->find($payment->tenant_id);
 
